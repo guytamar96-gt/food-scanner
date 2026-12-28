@@ -1,5 +1,5 @@
 // Network first, so a new version or catalogue shows up straight away; the cache only covers being offline.
-const CACHE = 'food-scanner-v28';
+const CACHE = 'food-scanner-v29';
 const SHELL = ['./', 'index.html', 'manifest.json', 'icon.svg', 'vendor/zxing-library-0.21.3.min.js',
   'vendor/three-r128.min.js', 'demo/moves.js', 'demo/body.js', 'demo/engine.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
