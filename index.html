@@ -253,6 +253,25 @@ h2 span.over { color: var(--warn); }
 .part-h b { text-transform: uppercase; letter-spacing: .08em; font-weight: 600; }
 .mv { display: flex; width: 100%; align-items: center; gap: 10px; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--hair); padding: 10px 0; color: var(--text); }
 .mv:last-child { border-bottom: 0; }
+.mvr { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--hair); }
+.mvr:last-child { border-bottom: 0; }
+.mvr .mv { flex: 1; min-width: 0; width: auto; border-bottom: 0; }
+.howto { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 2px 0 8px; background: none; border: 0; color: var(--accent); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.howto svg { width: 16px; height: 16px; fill: currentColor; }
+.demo-key { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 12px 2px 10px; font-size: 14px; font-weight: 600; }
+.demo-key span, .demo-row b { display: flex; align-items: center; gap: 7px; }
+.demo-key i, .demo-row i { flex: none; width: 11px; height: 11px; border-radius: 50%; background: #F5401A; }
+.demo-key .help i, .demo-row.help i { background: var(--warn); }
+.demo-stage { position: relative; height: min(54vh, 460px); border-radius: 20px; overflow: hidden; background: radial-gradient(ellipse at 50% 35%, #24242A, #0E0E10 75%); border: 1px solid var(--line); }
+.demo-stage .hint { position: absolute; left: 14px; top: 11px; font-size: 12px; color: var(--muted); pointer-events: none; }
+.demo-stage .msg { position: absolute; inset: 0; display: grid; place-items: center; }
+.demo-stage button { min-height: 40px; padding: 0 13px; border: 1px solid var(--line); border-radius: 99px; background: rgba(28, 28, 31, .85); font-size: 14px; font-weight: 600; }
+.demo-stage button[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); }
+.demo-stage .dplay { position: absolute; right: 10px; top: 10px; }
+.demo-views { position: absolute; left: 0; right: 0; bottom: 10px; display: flex; justify-content: center; gap: 6px; }
+.demo-row { display: grid; grid-template-columns: 86px minmax(0, 1fr); gap: 10px; margin-top: 8px; }
+.demo-list { margin: 0; padding-left: 20px; }
+.demo-list li { margin: 5px 0; }
 .mv .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .mv .n { font-weight: 600; overflow-wrap: anywhere; }
 .mv .s { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -1352,7 +1371,8 @@ function sessionCard(date, w, actions = true) {
   };
   const parts = (w.parts || []).map((p, pi) => `<div class="part"><div class="part-h"><b>${esc(p.label || 'Part')}</b>${p.title ? `<span dir="auto">${esc(p.title)}</span>` : ''}</div>${(p.moves || []).map((m, mi) => {
     let tg; const key = moveKey(m.name), hist = hists[key] || (hists[key] = moveHistory(key)), i = hist.findIndex(h => h.m === m), v = moveVerdict(hist, i);
-    return `<button class="mv" data-act="move" data-key="${esc(key)}"><span class="t"><span class="n" dir="auto">${esc(m.name)}${v && v.pr ? ' <span class="pill xs prb">PR</span>' : ''}</span><span class="s" dir="auto">${live ? prLine(hist, m, date) : esc([fmtSets(m), m.note].filter(Boolean).join(' · '))}</span></span>${v && !live ? `<span class="cmp ${v.cls}">${esc(v.text)}</span>` : ''}</button>${live && (tg = nextTarget(hist, w, m)) ? `<div class="tgt${tg.up ? ' up' : ''}"><div class="tgt-r"><span class="tgt-l">Last time</span><span class="tgt-v">${esc(fmtSets({ sets: tg.last, each: m.each }))}</span></div>${coachSet(m) ? '' : `<div class="tgt-r"><span class="tgt-l">Today</span><span class="tgt-v b">${tg.up ? '▲ ' : ''}${tg.kg} kg × ${tg.reps}</span><button class="tgt-fill" data-act="liveFill" data-date="${date}" data-wid="${esc(w.id)}" data-p="${pi}" data-m="${mi}" data-kg="${tg.kg}" data-reps="${tg.reps}">Fill sets</button></div><div class="tgt-w">${esc(tg.why)}</div>`}${m.note ? `<div class="tgt-w tgt-c" dir="auto"><b>Coach:</b> ${esc(m.note)}</div>` : ''}</div>` : live && m.note ? `<div class="tgt-c solo" dir="auto"><b>Coach:</b> ${esc(m.note)}</div>` : ''}${live ? setRows(pi, mi, m, tg) : ''}`;
+    const how = placeOf(w) === 'home' && m.name ? `<button class="howto" data-act="howto" data-name="${esc(m.name)}" data-note="${esc(m.note || '')}" aria-label="How to do ${esc(m.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>How to</button>` : '';
+    return `${how ? '<div class="mvr">' : ''}<button class="mv" data-act="move" data-key="${esc(key)}"><span class="t"><span class="n" dir="auto">${esc(m.name)}${v && v.pr ? ' <span class="pill xs prb">PR</span>' : ''}</span><span class="s" dir="auto">${live ? prLine(hist, m, date) : esc([fmtSets(m), m.note].filter(Boolean).join(' · '))}</span></span>${v && !live ? `<span class="cmp ${v.cls}">${esc(v.text)}</span>` : ''}</button>${how ? how + '</div>' : ''}${live && (tg = nextTarget(hist, w, m)) ? `<div class="tgt${tg.up ? ' up' : ''}"><div class="tgt-r"><span class="tgt-l">Last time</span><span class="tgt-v">${esc(fmtSets({ sets: tg.last, each: m.each }))}</span></div>${coachSet(m) ? '' : `<div class="tgt-r"><span class="tgt-l">Today</span><span class="tgt-v b">${tg.up ? '▲ ' : ''}${tg.kg} kg × ${tg.reps}</span><button class="tgt-fill" data-act="liveFill" data-date="${date}" data-wid="${esc(w.id)}" data-p="${pi}" data-m="${mi}" data-kg="${tg.kg}" data-reps="${tg.reps}">Fill sets</button></div><div class="tgt-w">${esc(tg.why)}</div>`}${m.note ? `<div class="tgt-w tgt-c" dir="auto"><b>Coach:</b> ${esc(m.note)}</div>` : ''}</div>` : live && m.note ? `<div class="tgt-c solo" dir="auto"><b>Coach:</b> ${esc(m.note)}</div>` : ''}${live ? setRows(pi, mi, m, tg) : ''}`;
   }).join('')}</div>`).join('');
   return `<div class="sess" style="--pc:${PLACES[placeOf(w)].color}">
     <div class="sess-h"><div class="sess-d"><b>${fmtDate(date, { weekday: 'long' })}</b><span>${fmtDate(date, { day: 'numeric', month: 'long' })}</span></div>${placePill(w)}</div>
@@ -1365,6 +1385,32 @@ function sessionCard(date, w, actions = true) {
     ${st.groups.length ? `<div class="gchips">${st.groups.map(g => `<span>${g}</span>`).join('')}</div>` : ''}
     ${actions ? `<div class="sess-a"><button class="link" data-act="editWorkout" data-date="${date}" data-id="${esc(w.id)}">Edit</button><button class="link" data-act="delWorkout" data-date="${date}" data-id="${esc(w.id)}" style="color:var(--danger)">Delete</button></div>` : ''}
   </div>`;
+}
+// ---------- 3D exercise demos (demo/ folder), downloaded the first time one is opened ----------
+let demoReady = null;
+function loadDemos() {
+  const add = src => new Promise((ok, no) => { const el = document.createElement('script'); el.src = src; el.async = false; el.onload = ok; el.onerror = () => { el.remove(); no(new Error('Could not load ' + src)); }; document.head.appendChild(el); });
+  return demoReady = demoReady || Promise.all(['demo/moves.js', 'demo/body.js', 'vendor/three-r128.min.js'].map(add)).then(() => add('demo/engine.js')).catch(e => { demoReady = null; throw e; });
+}
+function sheetDemo(name, note) {
+  const yt = `<a class="btn block" style="margin-top:16px;text-decoration:none" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(name + ' proper form')}">Watch on YouTube</a>`;
+  openSheet(name, `<div id="demoBody"><div class="demo-stage" style="margin-top:14px"><div class="msg">Loading the 3D demo…</div></div></div>${yt}`);
+  const box = $('demoBody');
+  loadDemos().then(() => {
+    if (!box.isConnected) return;
+    const id = window.demoFor(name, note), m = id && window.MOVES[id];
+    if (!m) { box.innerHTML = '<p class="muted">There is no 3D demo for this exercise yet. The YouTube link below shows how it is done.</p>'; return; }
+    const names = l => l.map(x => window.MUSCLE_NAMES[x]).join(', '), list = l => `<ul class="demo-list">${l.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
+    box.innerHTML = `<div class="demo-key"><span><i></i>Main muscle</span>${m.help.length ? '<span class="help"><i></i>Helping muscle</span>' : ''}</div>
+      <div class="demo-stage"><span class="hint">Drag to spin · pinch to zoom</span><button class="dplay">Pause</button><div class="demo-views">${['Front', 'Side', 'Back', 'Top'].map(v => `<button data-view="${v.toLowerCase()}" aria-pressed="false">${v}</button>`).join('')}</div></div>
+      <span class="lbl">Muscles worked</span><div class="demo-row"><b><i></i>Main</b><span>${names(m.main)}</span></div>${m.help.length ? `<div class="demo-row help"><b><i></i>Helping</b><span>${names(m.help)}</span></div>` : ''}
+      ${m.reps ? `<p class="small muted" style="margin:10px 0 0">${esc(m.reps)}</p>` : ''}
+      <span class="lbl">Form tips</span>${list(m.tips)}<span class="lbl">Common mistakes</span>${list(m.bad)}`;
+    const stage = box.querySelector('.demo-stage'), play = box.querySelector('.dplay'), views = [...box.querySelectorAll('[data-view]')], mark = b => views.forEach(x => x.setAttribute('aria-pressed', x === b));
+    const label = on => { play.textContent = on ? 'Pause' : 'Play'; };
+    label(window.Demo.mount(stage, id, { onDrag: () => mark(null) })); onClose = () => window.Demo.unmount();
+    play.onclick = () => label(window.Demo.toggle()); views.forEach(b => b.onclick = () => { window.Demo.view(b.dataset.view); mark(b); });
+  }).catch(e => { console.error(e); if (!box.isConnected) return; const st = box.querySelector('.demo-stage'); if (st) st.innerHTML = '<div class="msg">The 3D demo could not load. Check your connection and try again.</div>'; });
 }
 // ---------- rest timer ----------
 // rest per set: a planned "rest" (seconds) on the movement wins; otherwise by kind of exercise and reps
@@ -2185,6 +2231,7 @@ document.addEventListener('click', e => {
   if (a === 'checkin') return sheetCheckin();
   if (a === 'dayType') return editDay(S.date, x => { x.train = b.dataset.v === '1'; });
   if (a === 'workout') return sheetWorkout();
+  if (a === 'howto') return sheetDemo(b.dataset.name, b.dataset.note);
   if (a === 'logWatch') { const x = ((H(S.date) || {}).exercise || []).find(z => z.start === b.dataset.start); if (x) sheetWorkout({ kind: /strength|weight/i.test(x.type) ? 'Gym' : 'Class', name: niceType(x.type), time: new Date(x.start).toTimeString().slice(0, 5), minutes: Math.round(x.minutes || 0) || null, kcal: x.kcal ? Math.round(x.kcal) : null, watch: x.start }); return; }
   if (a === 'delWorkout') { if (!b.dataset.arm) { b.dataset.arm = 1; b.textContent = 'Tap again to delete'; return; } return editDay(b.dataset.date || S.date, x => { x.workouts = x.workouts.filter(w => w.id !== b.dataset.id); }); }
   if (a === 'rest') return; // handled on pointerup
