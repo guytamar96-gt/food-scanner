@@ -22,3 +22,5 @@ The muscle map body outlines come from [MuscleMap](https://github.com/melihcolpa
 > The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 >
 > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+The 3D exercise demos (`demo/`) use a human body built from [MakeHuman](http://www.makehumancommunity.org) data (CC0, public domain) by `demo/build_body.py`, drawn with [three.js](https://threejs.org) r128 (MIT, in `vendor/`). Each exercise is a recipe in `demo/moves.js`; `RULES` in that file decides which demo a name in the log gets.
