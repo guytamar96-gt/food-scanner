@@ -92,6 +92,16 @@ label.f input, label.f select, label.f textarea { margin-top: 6px; background: v
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
+.tlink { appearance: none; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; padding: 8px 0; display: inline-flex; align-items: center; gap: 8px; text-align: left; }
+.tlink svg { width: 15px; height: 15px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linejoin: round; flex: 0 0 auto; }
+.tlink .pill { font-size: 11px; padding: 3px 8px; }
+.tgt { background: var(--panel2); border-radius: 16px; padding: 14px; margin-top: 10px; }
+.tgt .grid4 { gap: 8px; }
+.tgt label.f { min-width: 0; }
+.tgt label.f input { background: var(--bg); border: 1px solid var(--line); padding: 0 4px; min-height: 46px; border-radius: 12px; text-align: center; min-width: 0; -moz-appearance: textfield; appearance: textfield; }
+.tgt label.f input::-webkit-inner-spin-button, .tgt label.f input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+#ntCard .tgt { padding: 12px 10px; }
+.mealsum { margin-top: 8px; }
 .msg { background: var(--panel2); border-radius: 14px; padding: 12px 14px; font-size: 14px; margin: 12px 0; color: #D4D4D8; }
 .msg.warn { color: #F3DFAE; }
 .msg.err { color: #FCA5A5; }
@@ -587,10 +597,19 @@ function editWater(date, fn) {
 }
 function isTrain(d) { return d.train === true || (d.train !== false && d.workouts.length > 0); }
 function totals(items) { const t = { kcal: 0, p: 0, c: 0, f: 0 }; for (const e of items) { t.kcal += e.kcal || 0; t.p += e.p || 0; t.c += e.c || 0; t.f += e.f || 0; } return t; }
+// Targets for a date, in order: the day's own targets (days/<date>.json "targets"), then the normal targets that were
+// in force that day (targets.json, or the dated copies kept in its "history"), then this phone's fallback.
+// targets.json and a day's "targets" share one shape: { rest: {kcal,p,c,f,water_ml}, train: {...}, meals: { rest: {Breakfast,...}, train: {...} } }
+function normalFor(date) {
+  const coach = S.log.coach || {}, old = (coach.history || []).find(h => h.from <= date && date <= h.to);
+  return old ? Object.assign({}, coach, old) : coach;
+}
 function targetsFor(date) {
-  const d = day(date), tr = isTrain(d), key = tr ? 'train' : 'rest', mine = S.targets[key], coach = S.log.coach || {}, c = coach[key] || {};
+  const d = day(date), tr = isTrain(d), key = tr ? 'train' : 'rest', mine = S.targets[key], coach = normalFor(date), own = d.targets || {};
+  const c = Object.assign({}, coach[key] || {}), o = own[key] || {};
+  for (const k in o) if (o[k] != null) c[k] = o[k];
   const pick = (a, b) => a != null ? a : b, D = DEFAULT_TARGETS[key];
-  return { train: tr, kcal: pick(c.kcal, mine.kcal), p: pick(c.p, mine.p), c: pick(c.c, pick(mine.c, D.c)), f: pick(c.f, pick(mine.f, D.f)), water: pick(c.water_ml, mine.water), steps: pick(coach.steps, S.targets.steps), sleep: pick(coach.sleep_h, S.targets.sleep), meals: Object.assign({}, DEFAULT_MEALS[key], (coach.meals || {})[key] || {}), coach: !!coach[key] };
+  return { train: tr, kcal: pick(c.kcal, mine.kcal), p: pick(c.p, mine.p), c: pick(c.c, pick(mine.c, D.c)), f: pick(c.f, pick(mine.f, D.f)), water: pick(c.water_ml, mine.water), steps: pick(coach.steps, S.targets.steps), sleep: pick(coach.sleep_h, S.targets.sleep), meals: Object.assign({}, DEFAULT_MEALS[key], (coach.meals || {})[key] || {}, (own.meals || {})[key] || {}), coach: !!coach[key], custom: !!(own.rest || own.train || own.meals) };
 }
 // watch values win where the relay has them; typed values fill the gaps
 function H(date) { return S.health[date] || null; }
@@ -674,7 +693,7 @@ async function push(retry = true) {
 
 // ---------- GitHub: daily log (private repo) ----------
 // Files: days/YYYY-MM-DD.json, prs.json, measurements.json, profile.json, templates.json (written here);
-// targets.json (written by the coach) and health/YYYY-MM-DD.json (written by the Samsung relay) are read only.
+// targets.json is written by the coach and by Guy's own changes in Settings; health/YYYY-MM-DD.json (written by the Samsung relay) is read only.
 const ROOT_FILES = { 'prs.json': 'prs', 'measurements.json': 'meas', 'profile.json': 'profile', 'templates.json': 'templates', 'targets.json': 'coach', 'photos.json': 'photos' };
 function dataFor(path) { if (path.startsWith('days/')) return S.log.days[path.slice(5, 15)]; return S.log[ROOT_FILES[path]]; }
 function applyRemote(path, obj) {
@@ -746,6 +765,14 @@ async function logPush() {
           const put2 = () => ghr(DATA_REPO, '/contents/' + path, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'Update ' + path + ' (merged)', content: utf8ToB64(JSON.stringify(S.log.days[date], null, 1) + '\n'), sha: remote.sha }) });
           j = await put2(); S.lsha[path] = j.content.sha; S.lbase[path] = clone(S.log.days[date]);
           if ((S.lgen[path] || 0) === gen) S.ldirty = S.ldirty.filter(p => p !== path);
+          render(); continue;
+        }
+        if (remote && remote.obj && path === 'targets.json') {
+          // keep anything the coach wrote that this phone didn't change: only the targets Guy edited are put back on top
+          const mineT = {}; for (const k of ['rest', 'train', 'meals', 'history', 'from', 'updatedAt']) if (body[k] !== undefined) mineT[k] = body[k];
+          S.log.coach = Object.assign({}, remote.obj, mineT);
+          j = await ghr(DATA_REPO, '/contents/' + path, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'Update targets.json (merged)', content: utf8ToB64(JSON.stringify(S.log.coach, null, 1) + '\n'), sha: remote.sha }) });
+          S.lsha[path] = j.content.sha; if ((S.lgen[path] || 0) === gen) S.ldirty = S.ldirty.filter(p => p !== path);
           render(); continue;
         }
         j = await put(remote ? remote.sha : undefined);
@@ -1811,6 +1838,54 @@ function viewScan() {
     <div id="recent">${recent.length ? `<h2>Recent</h2><div class="list">${recent.map(foodRow).join('')}</div>` : ''}</div>
     <button class="btn block" data-act="quick" data-meal="${S.scanMeal || defaultMeal()}" style="margin-top:16px">Quick add calories</button>`;
 }
+const MEAL_KEYS = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'];
+function targetsEditor(pre, T) { // T = { rest: {...}, train: {...}, meals: { rest: {...}, train: {...} } }
+  const box = (id, label, v, mode = 'numeric') => `<label class="f">${label}<input type="number" id="${pre}${id}" inputmode="${mode}" value="${v ?? ''}"></label>`;
+  const side = (k, title) => { const t = T[k] || {}, m = (T.meals || {})[k] || {};
+    return `<div class="tgt"><div class="lbl" style="margin-top:0">${title}</div>
+      <div class="grid4">${box(k + 'kcal', 'kcal', t.kcal)}${box(k + 'p', 'Protein', t.p)}${box(k + 'c', 'Carbs', t.c)}${box(k + 'f', 'Fat', t.f)}</div>
+      <div class="small muted mealsum" id="${pre}${k}mac"></div>
+      <div class="small muted" style="margin:14px 0 2px">Meal budgets, kcal</div>
+      <div class="grid4">${MEAL_KEYS.map(n => box(k + n, n === 'Snacks' ? 'Snacks' : n, m[n])).join('')}</div>
+      <div class="small muted mealsum" id="${pre}${k}sum"></div></div>`; };
+  return side('rest', 'Rest day') + side('train', 'Training day');
+}
+function readEditor(pre) {
+  const g = id => { const e = $(pre + id); return e ? num(e.value) : null; }, out = { rest: {}, train: {}, meals: { rest: {}, train: {} } };
+  for (const k of ['rest', 'train']) { for (const m of ['kcal', 'p', 'c', 'f']) out[k][m] = g(k + m); for (const n of MEAL_KEYS) out.meals[k][n] = g(k + n); }
+  return out;
+}
+// live check: the meal budgets should add up to the day's kcal
+function wireEditor(root, pre) {
+  const upd = () => { const v = readEditor(pre); for (const k of ['rest', 'train']) { const mac = Math.round((v[k].p || 0) * 4 + (v[k].c || 0) * 4 + (v[k].f || 0) * 9), me = $(pre + k + 'mac');
+    if (me) me.innerHTML = Math.abs(mac - (v[k].kcal || 0)) <= 25 ? `Macros add up to about ${mac.toLocaleString()} kcal ✓` : `<span style="color:var(--warn)">Macros add up to about ${mac.toLocaleString()}, the day is ${(v[k].kcal || 0).toLocaleString()} kcal</span>`;
+    const sum = MEAL_KEYS.reduce((a, n) => a + (v.meals[k][n] || 0), 0), el = $(pre + k + 'sum'); if (el) el.innerHTML = sum === v[k].kcal ? `Meals add up to ${sum.toLocaleString()} kcal ✓` : `<span style="color:var(--warn)">Meals add up to ${sum.toLocaleString()}, the day is ${(v[k].kcal || 0).toLocaleString()} kcal</span>`; } };
+  root.addEventListener('input', upd); upd();
+}
+function baseTargets(date) { // what a day gets without its own targets, in the editor's shape
+  const c = normalFor(date), out = { rest: {}, train: {}, meals: {} };
+  for (const k of ['rest', 'train']) { const mine = S.targets[k], D = DEFAULT_TARGETS[k], t = c[k] || {}; out[k] = { kcal: t.kcal ?? mine.kcal, p: t.p ?? mine.p, c: t.c ?? mine.c ?? D.c, f: t.f ?? mine.f ?? D.f }; out.meals[k] = Object.assign({}, DEFAULT_MEALS[k], (c.meals || {})[k] || {}); }
+  return out;
+}
+function sheetDayTargets(date) {
+  const own = day(date).targets, base = baseTargets(date), cur = { rest: Object.assign({}, base.rest, (own || {}).rest), train: Object.assign({}, base.train, (own || {}).train), meals: { rest: Object.assign({}, base.meals.rest, ((own || {}).meals || {}).rest), train: Object.assign({}, base.meals.train, ((own || {}).meals || {}).train) } };
+  openSheet('Targets for ' + dayWord(date), `
+    <p class="small muted" style="margin:6px 0 0">Change the numbers for ${esc(dayWord(date))} only. Every other day keeps its targets. Set both columns, so it's right whether you train or rest.</p>
+    <div style="margin-top:14px">${targetsEditor('dt', cur)}</div>
+    <span class="lbl">Also use for</span>
+    <div class="seg" role="group" aria-label="How many days">${[[0, 'Just this day'], [1, '+1 day'], [2, '+2 days'], [6, '7 days']].map(([n, t], i) => `<button type="button" data-n="${n}" aria-pressed="${i === 0}">${t}</button>`).join('')}</div>
+    <button class="btn primary block" id="dtSave" style="margin-top:18px">Save for ${esc(dayWord(date))}</button>
+    ${own ? '<button class="btn block" id="dtReset">Back to normal targets</button>' : ''}`, el => {
+    wireEditor(el, 'dt'); let extra = 0;
+    el.querySelectorAll('.seg button').forEach(b => b.onclick = () => { extra = +b.dataset.n; el.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); el.querySelector('#dtSave').textContent = extra ? `Save for ${extra + 1} days` : `Save for ${dayWord(date)}`; });
+    el.querySelector('#dtSave').onclick = () => {
+      const v = readEditor('dt'); if (!v.rest.kcal || !v.train.kcal) return toast('Fill in kcal for both');
+      for (let i = 0; i <= extra; i++) editDay(shift(date, i), d => { d.targets = clone(v); });
+      closeSheet(); toast(extra ? `Targets set for ${extra + 1} days` : 'Targets set for ' + dayWord(date));
+    };
+    const r = el.querySelector('#dtReset'); if (r) r.onclick = () => { editDay(date, d => { delete d.targets; }); closeSheet(); toast('Back to normal targets'); };
+  });
+}
 function ringCard(date) {
   const d = day(date), t = totals(d.food), T = targetsFor(date);
   const left = Math.round(T.kcal - t.kcal), C = 2 * Math.PI * 70, frac = Math.min(1, T.kcal ? t.kcal / T.kcal : 0);
@@ -1821,7 +1896,7 @@ function ringCard(date) {
         <div class="c"><b>${Math.abs(left).toLocaleString()}</b><span>${left < 0 ? 'kcal over' : 'kcal left'}</span></div></div>
       <div class="mbars">${mb('Protein', t.p, T.p, '--protein')}${mb('Carbs', t.c, T.c, '--carbs')}${mb('Fat', t.f, T.f, '--fat')}</div>
     </div>
-    <div class="sumline"><span>${Math.round(t.kcal).toLocaleString()} of ${T.kcal.toLocaleString()} kcal${T.coach ? ' · coach target' : ''}</span><button class="daytype${T.train ? ' on' : ''}" data-act="dayType" data-v="${T.train ? 0 : 1}" aria-label="Switch to ${T.train ? 'rest' : 'training'} day">${T.train ? 'Training day' : 'Rest day'}</button></div>
+    <div class="sumline"><button class="tlink" data-act="dayTargets">${Math.round(t.kcal).toLocaleString()} of ${T.kcal.toLocaleString()} kcal${T.custom ? ' <span class="pill new">Custom day</span>' : ''}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-4-4L4 16z"/></svg></button><button class="daytype${T.train ? ' on' : ''}" data-act="dayType" data-v="${T.train ? 0 : 1}" aria-label="Switch to ${T.train ? 'rest' : 'training'} day">${T.train ? 'Training day' : 'Rest day'}</button></div>
   </div>`;
 }
 const WATCH = '<svg class="watch" viewBox="0 0 24 24" aria-label="from your watch"><rect x="6" y="6" width="12" height="12" rx="3"/><path d="M9 6V3h6v3M9 18v3h6v-3"/></svg>';
@@ -2006,12 +2081,9 @@ function viewSettings() {
     <h2>Samsung watch</h2>
     <div class="card small">${hu ? `Connected. Last watch data ${esc(new Date(hu).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}.` : 'Not connected yet. Your coach will send you the setup steps. Until then, type steps and sleep in the morning check-in.'}</div>
     <h2>Daily targets</h2>
-    <div class="card">
-      ${coach ? '<div class="msg ok">Your coach’s targets are in use. Values below are your fallback.</div>' : ''}
-      <div class="lbl" style="margin-top:0">Rest day</div>
-      <div class="grid4">${tf('tRk', 'kcal', S.targets.rest.kcal)}${tf('tRp', 'Protein', S.targets.rest.p)}${tf('tRc', 'Carbs', S.targets.rest.c)}${tf('tRf', 'Fat', S.targets.rest.f)}</div>
-      <div class="lbl">Training day</div>
-      <div class="grid4">${tf('tTk', 'kcal', S.targets.train.kcal)}${tf('tTp', 'Protein', S.targets.train.p)}${tf('tTc', 'Carbs', S.targets.train.c)}${tf('tTf', 'Fat', S.targets.train.f)}</div>
+    <div class="card" id="ntCard">
+      <div class="small muted" style="margin-bottom:4px">Your normal targets. A change starts today; past days keep the targets they had. To change one day, tap its calories on Today.</div>
+      ${targetsEditor('nt', baseTargets(ymd()))}
       <div class="lbl">Every day</div>
       <div class="grid2">${tf('tRw', 'Water rest, ml', S.targets.rest.water)}${tf('tTw', 'Water training, ml', S.targets.train.water)}${tf('tSt', 'Steps', S.targets.steps)}<label class="f">Sleep, hours<input type="number" id="tSl" inputmode="decimal" step="0.25" value="${S.targets.sleep}"></label></div>
       <button class="btn block" data-act="saveTargets">Save targets</button>
@@ -2048,6 +2120,7 @@ function render() {
   v.innerHTML = S.tab === 'scan' ? viewScan() : S.tab === 'today' ? viewToday() : S.tab === 'food' ? viewFood() : S.tab === 'train' ? viewTrain() : S.tab === 'progress' ? viewProgress() : viewSettings();
   setSync();
   if (S.tab === 'progress') drawChart();
+  if (S.tab === 'settings' && $('ntCard')) wireEditor($('ntCard'), 'nt');
   if (S.tab === 'scan') {
     const q = $('q'), res = $('results'), rec = $('recent');
     q.oninput = () => {
@@ -2156,10 +2229,19 @@ document.addEventListener('click', e => {
   if (a === 'clearToken') { S.token = ''; save(LS.token, ''); return render(); }
   if (a === 'syncNow') { S.syncErr = null; S.lerr = null; push(); syncAll().then(render); return; }
   if (a === 'saveTargets') {
-    const g = id => num($(id).value);
-    S.targets = { rest: { kcal: g('tRk') || 1750, p: g('tRp') || 150, c: g('tRc'), f: g('tRf'), water: g('tRw') || 2800 }, train: { kcal: g('tTk') || 2000, p: g('tTp') || 170, c: g('tTc'), f: g('tTf'), water: g('tTw') || 3500 }, steps: g('tSt') || 9000, sleep: g('tSl') || 7.5 };
-    save(LS.targets, S.targets); return toast('Targets saved');
+    const g = id => num($(id).value), v = readEditor('nt'), today = ymd();
+    if (!v.rest.kcal || !v.train.kcal) return toast('Fill in kcal for both');
+    S.targets = { rest: { kcal: v.rest.kcal, p: v.rest.p, c: v.rest.c, f: v.rest.f, water: g('tRw') || 2800 }, train: { kcal: v.train.kcal, p: v.train.p, c: v.train.c, f: v.train.f, water: g('tTw') || 3500 }, steps: g('tSt') || 9000, sleep: g('tSl') || 7.5 };
+    save(LS.targets, S.targets);
+    // targets.json: keep the old numbers for the days before today, then put the new ones on top
+    const old = clone(S.log.coach || {}), hist = old.history || [], start = old.from || '2000-01-01';
+    delete old.history; delete old.from;
+    if (start < today && (old.rest || old.train)) hist.push(Object.assign({ from: start, to: shift(today, -1) }, { rest: old.rest, train: old.train, meals: old.meals }));
+    const keep = (o, w) => Object.assign({}, o, { kcal: v[w].kcal, p: v[w].p, c: v[w].c, f: v[w].f, water_ml: w === 'rest' ? S.targets.rest.water : S.targets.train.water });
+    S.log.coach = Object.assign({}, S.log.coach, { rest: keep((S.log.coach || {}).rest, 'rest'), train: keep((S.log.coach || {}).train, 'train'), meals: v.meals, from: today, history: hist, updatedAt: new Date().toISOString() });
+    markDirty('targets.json'); return toast('Targets saved from today');
   }
+  if (a === 'dayTargets') return sheetDayTargets(S.date);
   if (a === 'saveProfile') { let h = num($('pH').value); if (h && h > 3) h = r1(h) / 100; S.log.profile = Object.assign({}, S.log.profile, { height_m: h, goal_kg: num($('pG').value), updatedAt: new Date().toISOString() }); markDirty('profile.json'); return toast('Profile saved'); }
 });
 document.addEventListener('change', e => { if (e.target.id === 'dayNote') { const v = e.target.value.trim(); e.target.blur(); editDay(S.date, x => { x.note = v; }); } });
